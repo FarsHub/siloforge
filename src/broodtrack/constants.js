@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════
 // CONSTANTS
 // ═══════════════════════════════════════════════
-const APP_VERSION='2026.11.12-b25';  // bump on each deploy; shown on login screen + console
+const APP_VERSION='2026.12.01-b26';  // bump on each deploy; shown on login screen + console
 const BREEDS_BY_TYPE={
   broiler:['Arbor Acres','Marshall','Other'],
   pullet:['Isa Brown','Lohmann Brown','Hy-Line Brown','Black Pullet','Other'],
@@ -63,7 +63,7 @@ const BROILER_VACC_SCHEDULE=[
 // vaccines are unaffected). Names are unique so per-batch done-marks never collide.
 // Route audit (2026-08-06), routes only — no name/day changes, so done-marks survive:
 // Fowl Typhoid 9R x2 wing-stab removed (live SG vaccine is SC/IM only); Coryza x2 and
-// EDS+NDV are oil-adjuvant killed, IM or SC per vial label; Fowl Cholera SC assumes the
+// ND+IB+EDS are oil-adjuvant killed, IM or SC per vial label; Fowl Cholera SC assumes the
 // killed bacterin. Coccidiostat 2 (d42) must stay amprolium-type — a sulfa drug kills 9R.
 // Conditional rows (2026-09-07, optional:true + why): a row flagged optional still shows
 // in the schedule and can be ticked, but never raises an overdue/due alert and is never
@@ -113,11 +113,16 @@ const BROILER_VACC_SCHEDULE=[
 // intermediate-plus, so bursal damage is mild and transient; Lasota in water
 // is a mucosal prime and mucosal immunity is far less bursa-dependent than a
 // systemic one; and ND cover does not rest on this dose anyway — HB1 (d1),
-// Lasota 2 (d70) and killed EDS+NDV (d112) all sit clear of every Gumboro.
+// Lasota 2 (d70) and killed ND+IB+EDS (d112) all sit clear of every Gumboro.
 // The mitigation is technique on the day, not a date: withhold water 1-2 hrs
 // so they drink fast, no chlorine or sanitiser in the line, skim-milk
 // stabiliser, dose consumed inside two hours, vitamins after. A well-given
 // Lasota at d20 beats a badly-given one at d24.
+// Pre-lay killed dose (2026-12-01): "EDS + NDV (Killed)" became "ND + IB + EDS
+// (Killed)" — the farm already gives the triple. Every IB dose before it is
+// live (d1, d20, d70), and a killed IB boost before lay is what protects the
+// oviduct through production. `formerly` keeps old done-marks counting: a tick
+// stored under a former name still reads as done, and unticking clears both.
 const LAYER_VACC_SCHEDULE=[
   {dayMin:1,  dayMax:1,  name:"Marek's Disease",              route:"Subcutaneous",hatchery:true},
   {dayMin:1,  dayMax:1,  name:"Glucose + Electrolytes (arrival, first 4–6 hrs)",route:"Drinking Water"},
@@ -141,7 +146,8 @@ const LAYER_VACC_SCHEDULE=[
   {dayMin:91, dayMax:91, name:"Coryza 2 (Pullet, booster)",   route:"Intramuscular / Subcutaneous"},
   {dayMin:98, dayMax:98, name:"Dewormer 2",                   route:"Drinking Water"},
   {dayMin:105,dayMax:105,name:"Fowl Typhoid 9R 2 (booster)",  route:"Subcutaneous / IM"},
-  {dayMin:112,dayMax:112,name:"EDS + NDV (Killed)",           route:"Intramuscular / Subcutaneous"},
+  {dayMin:112,dayMax:112,name:"ND + IB + EDS (Killed)",       route:"Intramuscular / Subcutaneous",
+   formerly:["EDS + NDV (Killed)"]},
 ];
 const VACC_NOTE="Give multivitamins in drinking water after every vaccination, antibiotic, dewormer, or coccidiostat treatment.";
 // ── Receipt / invoice document ──────────────────────────────────────────
@@ -327,4 +333,4 @@ function canonFeedType(t){
   return BROOD_FEED_TYPES.find(x=>x.toLowerCase()===key)||raw;
 }
 const BROOD_EXPENSE_CATS=['DOC Purchase','Feed','Medication','Litter/Bedding','Labour','Equipment','Transport','Brooding Fuel/Power','Other'];
-const MED_SUGGESTIONS=['ND HB1 + IB (Live)','ND Lasota + IB','Lasota (ND)','Gumboro 1 (IBD, intermediate)','Gumboro 2 (IBD, intermediate)','Gumboro 3 (IBD, intermediate)','Fowl Pox Vaccine','Coryza Vaccine','Fowl Cholera Vaccine','Fowl Typhoid 9R','EDS + NDV (Killed)','Marek\'s Disease Vaccine','Coccidiostat','Dewormer','Antibiotics','Amprolium','Tylosin','Floxinor','Glucose + Electrolytes','Multivitamin','Vitamin C/E','Electrolytes'];
+const MED_SUGGESTIONS=['ND HB1 + IB (Live)','ND Lasota + IB','Lasota (ND)','Gumboro 1 (IBD, intermediate)','Gumboro 2 (IBD, intermediate)','Gumboro 3 (IBD, intermediate)','Fowl Pox Vaccine','Coryza Vaccine','Fowl Cholera Vaccine','Fowl Typhoid 9R','ND + IB + EDS (Killed)','Marek\'s Disease Vaccine','Coccidiostat','Dewormer','Antibiotics','Amprolium','Tylosin','Floxinor','Glucose + Electrolytes','Multivitamin','Vitamin C/E','Electrolytes'];

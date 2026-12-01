@@ -82,7 +82,10 @@ function toggleVaccPanel(id){
 function toggleVacc(batchId,vaccName){
   const batch=DB.getBatches().find(b=>b.id===batchId); if(!batch)return;
   if(!batch.vaccinations)batch.vaccinations={};
-  const wasDone=!!batch.vaccinations[vaccName];
+  const row=getVaccSchedule(getBirdType(batch)).find(v=>v.name===vaccName);
+  const wasDone=row?!!getVaccMark(batch,row):!!batch.vaccinations[vaccName];
+  // Unticking a renamed row must clear the tick stored under its old name too.
+  if(wasDone&&row)for(const n of (row.formerly||[]))if(batch.vaccinations[n])batch.vaccinations[n]=false;
   // Stamp the day it was ticked. The tick is the only moment the app ever
   // hears about a real date, and a health record handed to a buyer is worth
   // very little without them.

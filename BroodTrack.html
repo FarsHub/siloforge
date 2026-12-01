@@ -664,7 +664,7 @@ function initApp(){
 // ═══════════════════════════════════════════════
 // CONSTANTS
 // ═══════════════════════════════════════════════
-const APP_VERSION='2026.11.12-b25';  // bump on each deploy; shown on login screen + console
+const APP_VERSION='2026.12.01-b26';  // bump on each deploy; shown on login screen + console
 const BREEDS_BY_TYPE={
   broiler:['Arbor Acres','Marshall','Other'],
   pullet:['Isa Brown','Lohmann Brown','Hy-Line Brown','Black Pullet','Other'],
@@ -726,7 +726,7 @@ const BROILER_VACC_SCHEDULE=[
 // vaccines are unaffected). Names are unique so per-batch done-marks never collide.
 // Route audit (2026-08-06), routes only — no name/day changes, so done-marks survive:
 // Fowl Typhoid 9R x2 wing-stab removed (live SG vaccine is SC/IM only); Coryza x2 and
-// EDS+NDV are oil-adjuvant killed, IM or SC per vial label; Fowl Cholera SC assumes the
+// ND+IB+EDS are oil-adjuvant killed, IM or SC per vial label; Fowl Cholera SC assumes the
 // killed bacterin. Coccidiostat 2 (d42) must stay amprolium-type — a sulfa drug kills 9R.
 // Conditional rows (2026-09-07, optional:true + why): a row flagged optional still shows
 // in the schedule and can be ticked, but never raises an overdue/due alert and is never
@@ -776,11 +776,16 @@ const BROILER_VACC_SCHEDULE=[
 // intermediate-plus, so bursal damage is mild and transient; Lasota in water
 // is a mucosal prime and mucosal immunity is far less bursa-dependent than a
 // systemic one; and ND cover does not rest on this dose anyway — HB1 (d1),
-// Lasota 2 (d70) and killed EDS+NDV (d112) all sit clear of every Gumboro.
+// Lasota 2 (d70) and killed ND+IB+EDS (d112) all sit clear of every Gumboro.
 // The mitigation is technique on the day, not a date: withhold water 1-2 hrs
 // so they drink fast, no chlorine or sanitiser in the line, skim-milk
 // stabiliser, dose consumed inside two hours, vitamins after. A well-given
 // Lasota at d20 beats a badly-given one at d24.
+// Pre-lay killed dose (2026-12-01): "EDS + NDV (Killed)" became "ND + IB + EDS
+// (Killed)" — the farm already gives the triple. Every IB dose before it is
+// live (d1, d20, d70), and a killed IB boost before lay is what protects the
+// oviduct through production. `formerly` keeps old done-marks counting: a tick
+// stored under a former name still reads as done, and unticking clears both.
 const LAYER_VACC_SCHEDULE=[
   {dayMin:1,  dayMax:1,  name:"Marek's Disease",              route:"Subcutaneous",hatchery:true},
   {dayMin:1,  dayMax:1,  name:"Glucose + Electrolytes (arrival, first 4–6 hrs)",route:"Drinking Water"},
@@ -804,7 +809,8 @@ const LAYER_VACC_SCHEDULE=[
   {dayMin:91, dayMax:91, name:"Coryza 2 (Pullet, booster)",   route:"Intramuscular / Subcutaneous"},
   {dayMin:98, dayMax:98, name:"Dewormer 2",                   route:"Drinking Water"},
   {dayMin:105,dayMax:105,name:"Fowl Typhoid 9R 2 (booster)",  route:"Subcutaneous / IM"},
-  {dayMin:112,dayMax:112,name:"EDS + NDV (Killed)",           route:"Intramuscular / Subcutaneous"},
+  {dayMin:112,dayMax:112,name:"ND + IB + EDS (Killed)",       route:"Intramuscular / Subcutaneous",
+   formerly:["EDS + NDV (Killed)"]},
 ];
 const VACC_NOTE="Give multivitamins in drinking water after every vaccination, antibiotic, dewormer, or coccidiostat treatment.";
 // ── Receipt / invoice document ──────────────────────────────────────────
@@ -990,7 +996,7 @@ function canonFeedType(t){
   return BROOD_FEED_TYPES.find(x=>x.toLowerCase()===key)||raw;
 }
 const BROOD_EXPENSE_CATS=['DOC Purchase','Feed','Medication','Litter/Bedding','Labour','Equipment','Transport','Brooding Fuel/Power','Other'];
-const MED_SUGGESTIONS=['ND HB1 + IB (Live)','ND Lasota + IB','Lasota (ND)','Gumboro 1 (IBD, intermediate)','Gumboro 2 (IBD, intermediate)','Gumboro 3 (IBD, intermediate)','Fowl Pox Vaccine','Coryza Vaccine','Fowl Cholera Vaccine','Fowl Typhoid 9R','EDS + NDV (Killed)','Marek\'s Disease Vaccine','Coccidiostat','Dewormer','Antibiotics','Amprolium','Tylosin','Floxinor','Glucose + Electrolytes','Multivitamin','Vitamin C/E','Electrolytes'];
+const MED_SUGGESTIONS=['ND HB1 + IB (Live)','ND Lasota + IB','Lasota (ND)','Gumboro 1 (IBD, intermediate)','Gumboro 2 (IBD, intermediate)','Gumboro 3 (IBD, intermediate)','Fowl Pox Vaccine','Coryza Vaccine','Fowl Cholera Vaccine','Fowl Typhoid 9R','ND + IB + EDS (Killed)','Marek\'s Disease Vaccine','Coccidiostat','Dewormer','Antibiotics','Amprolium','Tylosin','Floxinor','Glucose + Electrolytes','Multivitamin','Vitamin C/E','Electrolytes'];
 
 // ═══════════════════════════════════════════════
 // DATA LAYER
@@ -2789,6 +2795,14 @@ function getWeightBenchmark(breed,weekNum){
   return bm[w]||null;
 }
 function getActiveBatches(){return DB.getBatches().filter(b=>b.status==='Active');}
+// A schedule row can be renamed; `formerly` lists its old names so ticks
+// saved under them still count.
+function getVaccMark(batch,v){
+  const marks=batch.vaccinations||{};
+  if(marks[v.name])return marks[v.name];
+  for(const n of (v.formerly||[]))if(marks[n])return marks[n];
+  return marks[v.name];
+}
 function getBatchVaccStatus(batch){
   const today=DB.today(), arrDate=new Date((batch.arrival_date||today)+'T00:00:00');
   return getVaccSchedule(getBirdType(batch)).map(v=>{
@@ -2800,7 +2814,7 @@ function getBatchVaccStatus(batch){
     // rather than when the programme said it was due. Old boolean ticks stay
     // truthy and simply have no givenDate — the document falls back to the
     // programme date and says on its face that it did.
-    const mark=(batch.vaccinations||{})[v.name];
+    const mark=getVaccMark(batch,v);
     const done=!!mark;
     const givenDate=(mark&&typeof mark==='object'&&mark.date)?mark.date:null;
     const overdue=!done&&today>toDay.toISOString().slice(0,10);
@@ -3010,7 +3024,10 @@ function toggleVaccPanel(id){
 function toggleVacc(batchId,vaccName){
   const batch=DB.getBatches().find(b=>b.id===batchId); if(!batch)return;
   if(!batch.vaccinations)batch.vaccinations={};
-  const wasDone=!!batch.vaccinations[vaccName];
+  const row=getVaccSchedule(getBirdType(batch)).find(v=>v.name===vaccName);
+  const wasDone=row?!!getVaccMark(batch,row):!!batch.vaccinations[vaccName];
+  // Unticking a renamed row must clear the tick stored under its old name too.
+  if(wasDone&&row)for(const n of (row.formerly||[]))if(batch.vaccinations[n])batch.vaccinations[n]=false;
   // Stamp the day it was ticked. The tick is the only moment the app ever
   // hears about a real date, and a health record handed to a buyer is worth
   // very little without them.

@@ -71,6 +71,14 @@ function getWeightBenchmark(breed,weekNum){
   return bm[w]||null;
 }
 function getActiveBatches(){return DB.getBatches().filter(b=>b.status==='Active');}
+// A schedule row can be renamed; `formerly` lists its old names so ticks
+// saved under them still count.
+function getVaccMark(batch,v){
+  const marks=batch.vaccinations||{};
+  if(marks[v.name])return marks[v.name];
+  for(const n of (v.formerly||[]))if(marks[n])return marks[n];
+  return marks[v.name];
+}
 function getBatchVaccStatus(batch){
   const today=DB.today(), arrDate=new Date((batch.arrival_date||today)+'T00:00:00');
   return getVaccSchedule(getBirdType(batch)).map(v=>{
@@ -82,7 +90,7 @@ function getBatchVaccStatus(batch){
     // rather than when the programme said it was due. Old boolean ticks stay
     // truthy and simply have no givenDate — the document falls back to the
     // programme date and says on its face that it did.
-    const mark=(batch.vaccinations||{})[v.name];
+    const mark=getVaccMark(batch,v);
     const done=!!mark;
     const givenDate=(mark&&typeof mark==='object'&&mark.date)?mark.date:null;
     const overdue=!done&&today>toDay.toISOString().slice(0,10);
