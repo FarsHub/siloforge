@@ -742,7 +742,7 @@ function renderReports(){
     DB.getBirds().forEach(r=>{if(r.notes)journalEntries.push({date:r.date,src:'Flock',srcCls:'badge-purple',icon:'🐔',note:r.notes,meta:`${r.opening_birds}→${r.closing_birds} birds · ${r.deaths} deaths`});});
     DB.getHealth().forEach(r=>{if(r.notes)journalEntries.push({date:r.date,src:'Health',srcCls:'badge-green',icon:'💊',note:r.notes,meta:`${r.droppings_observation||'—'} droppings${r.vaccination_or_medication?' · '+r.vaccination_or_medication:''}`});});
     DB.getFeed().forEach(r=>{if(r.notes)journalEntries.push({date:r.date,src:'Feed',srcCls:'badge-blue',icon:'🌾',note:r.notes,meta:`${r.feed_kg_used}kg used · ${r.feed_type}`});});
-    DB.getExpenses().forEach(r=>{if(r.notes)journalEntries.push({date:r.date,src:'Expense',srcCls:'badge-red',icon:'💸',note:r.notes,meta:`${r.category} · ${fmtMoney(r.amount_ngn)}`});});
+    DB.getExpenses().forEach(r=>{if(r.notes)journalEntries.push({date:r.date,src:'Expense',srcCls:'badge-red',icon:'💸',note:r.notes,meta:`${expCat(r.category)} · ${fmtMoney(r.amount_ngn)}`});});
     DB.getSales().forEach(r=>{if(r.notes)journalEntries.push({date:r.date,src:'Sale',srcCls:'badge-green',icon:'🥚',note:r.notes,meta:`${r.product} · ${fmtMoney(r.total_amount_ngn)}`});});
     DB.getCols().filter(c=>c.notes).forEach(c=>{journalEntries.push({date:c.date,src:'Eggs',srcCls:'badge-amber',icon:'📝',note:c.notes,meta:`${c.penName} · ${c.lineName} · Side ${c.side} · ${c.roundLabel}`});});
     journalEntries.sort((a,b)=>b.date.localeCompare(a.date)||b.src.localeCompare(a.src));
@@ -778,7 +778,7 @@ function renderReports(){
     const costPerEgg=totalEggsAll>0?(allExp/totalEggsAll):null;
     const costPerCrate=costPerEgg?costPerEgg*30:null;
     const catMap={};
-    expenses.forEach(e=>{catMap[e.category]=(catMap[e.category]||0)+(e.amount_ngn||0);});
+    expenses.forEach(e=>{const k=expCat(e.category);catMap[k]=(catMap[k]||0)+(e.amount_ngn||0);});
     const topCats=Object.entries(catMap).sort((a,b)=>b[1]-a[1]).slice(0,6);
     const maxCat=topCats[0]?.[1]||1;
     const monthSet=new Set([thisMonth]);

@@ -261,7 +261,7 @@ function renderFinance(){
       <div class="card" style="padding:0;overflow:hidden">
         ${expenses.length===0?`<div class="empty" style="padding:24px"><p>${penScoped?'No expenses charged to this pen yet.':'No expenses logged yet.'}</p></div>`:
           expenses.slice(0,50).map(e=>`<div class="list-item">
-            <div><div style="font-weight:700;font-size:14px">${e.category}${e.feed_stock_id?' <span class="badge badge-blue" style="vertical-align:middle">🌾 Feed store</span>':''}${e.pen_id&&penName(e.pen_id)?` <span class="badge badge-green" style="vertical-align:middle">${penName(e.pen_id)}</span>`:''}</div>
+            <div><div style="font-weight:700;font-size:14px">${expCat(e.category)}${e.feed_stock_id?' <span class="badge badge-blue" style="vertical-align:middle">🌾 Feed store</span>':''}${e.pen_id&&penName(e.pen_id)?` <span class="badge badge-green" style="vertical-align:middle">${penName(e.pen_id)}</span>`:''}</div>
               <div style="font-size:12px;color:var(--gray)">${fmtDate(e.date)} · ${e.notes||'—'}</div></div>
             <div style="text-align:right">
               <div style="font-weight:800;color:var(--red)">${fmtMoney(e.amount_ngn)}</div>
@@ -485,7 +485,7 @@ function renderFinance(){
   // and customers stay farm-level — crates pool before they are sold, so a
   // sale cannot honestly be pinned to one flock.
   const penMode=!!scopePen;
-  el.innerHTML=`<div class="topbar"><div><h1>${penMode?scopePen.name+' · Money':'Finance'}</h1><small>${penMode?'Costs · P&amp;L · farm sales below':'Expenses · Sales · Receivables · Egg Stock'}</small></div></div>
+  el.innerHTML=`<div class="topbar"><div><h1>${penMode?scopePen.name+' · Money':'Finance'}</h1><small>${penMode?'Costs · P&amp;L · farm sales below':'Expenses · Sales · Receivables · Egg Stock'}</small></div><span style="font-size:10px;font-weight:700;background:rgba(255,255,255,.18);padding:3px 7px;border-radius:8px;white-space:nowrap">v${APP_VERSION}</span></div>
     ${penMode?`<div class="pen-ctx-bar">
       <div class="pen-ctx-left"><div class="pen-ctx-dot"></div>
         <div><div class="pen-ctx-name">${scopePen.name}</div>
@@ -568,7 +568,7 @@ function previewBulkTag(){
     return;
   }
   const cats={};
-  rows.forEach(e=>{cats[e.category]=(cats[e.category]||0)+Number(e.amount_ngn||0);});
+  rows.forEach(e=>{const k=expCat(e.category);cats[k]=(cats[k]||0)+Number(e.amount_ngn||0);});
   box.innerHTML=feedNote+`<div style="background:var(--g5);border-radius:8px;padding:12px;margin-bottom:14px">
     <div style="font-size:13px;font-weight:800;color:var(--g1);margin-bottom:8px">${rows.length} expense${rows.length>1?'s':''} · ${fmtMoney(Math.round(total))}</div>
     <div style="font-size:11px;color:var(--gray);margin-bottom:8px">${fmtDate(rows[0].date)} – ${fmtDate(rows[rows.length-1].date)}</div>
@@ -672,7 +672,7 @@ function openExpenseForm(editId){
     </div>`:''}
     <div class="field"><label>Date</label><input type="date" id="ef_date" value="${rec?rec.date:today}" max="${today}"></div>
     <div class="field"><label>Category</label>
-      <select id="ef_cat">${EXPENSE_CATS.map(c=>`<option value="${c}" ${rec?.category===c?'selected':''} >${c}</option>`).join('')}</select></div>
+      <select id="ef_cat">${EXPENSE_CATS.map(c=>`<option value="${c}" ${expCat(rec?.category)===c?'selected':''} >${c}</option>`).join('')}</select></div>
     <div class="field"><label>Charge to Pen <span style="color:var(--gray);font-weight:400">— optional</span></label>
       <select id="ef_pen">
         <option value="">Farm-wide — not one pen</option>

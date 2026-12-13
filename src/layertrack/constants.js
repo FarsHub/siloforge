@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════
 // CONSTANTS
 // ═══════════════════════════════════════════════
-const APP_VERSION='2026.12.13-b38';  // bump on each deploy; shown on login screen + console
+const APP_VERSION='2026.12.13-b39';  // bump on each deploy; shown on login screen + console
 const ROUNDS = [
   {id:1,label:'1st Pick',sub:'Morning',  cls:'round-1'},
   {id:2,label:'2nd Pick',sub:'Afternoon',cls:'round-2'},
@@ -96,6 +96,11 @@ const DEFAULT_LAY_PRELAY_PCT = 1;
 const DEFAULT_LAY_LAYER_PCT  = 5;
 const LAY_SWITCH_AVG_DAYS    = 3;
 const EXPENSE_CATS = ['Feed Purchase','Medication','Transport','Generator Fuel','Labour','Litter/Bedding','Chick Purchase','Equipment','Water Purchase','Other'];
+// Names that mean the same category. Records keep what they were saved with;
+// every total, list and the edit form read them through expCat, so they group
+// as one, and an old record re-saved from the form takes the canonical name.
+const EXPENSE_CAT_ALIASES = {'flock purchase':'Chick Purchase','chick purchase':'Chick Purchase'};
+function expCat(c){ return EXPENSE_CAT_ALIASES[String(c||'').trim().toLowerCase()]||c; }
 const PRODUCT_TYPES = ['Eggs — Crates','Culled Birds','Cockerels','Manure','Other'];
 // The one product every pen contributes to, so the one whose untagged sales
 // are split back across pens by the eggs each of them laid.

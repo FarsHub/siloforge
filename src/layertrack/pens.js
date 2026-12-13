@@ -356,7 +356,7 @@ function penEconomics(range){
     const pExp=expenses.filter(x=>x.pen_id===pen.id);
     const tagged=pExp.reduce((s,x)=>s+Number(x.amount_ngn||0),0);
     const cats={};
-    pExp.forEach(x=>{cats[x.category]=(cats[x.category]||0)+Number(x.amount_ngn||0);});
+    pExp.forEach(x=>{const k=expCat(x.category);cats[k]=(cats[k]||0)+Number(x.amount_ngn||0);});
     if(feedCost>0)cats['Feed (eaten)']=(cats['Feed (eaten)']||0)+feedCost;
     const cost=tagged+feedCost;
     const eggRevShared=totalEggs>0?eggPool*eggs/totalEggs:0;
@@ -386,7 +386,7 @@ function penEconomics(range){
   // Everything that was not charged to a pen, kept visible instead of spread.
   const untagged=expenses.filter(x=>!x.pen_id);
   const unCats={};
-  untagged.forEach(x=>{unCats[x.category]=(unCats[x.category]||0)+Number(x.amount_ngn||0);});
+  untagged.forEach(x=>{const k=expCat(x.category);unCats[k]=(unCats[k]||0)+Number(x.amount_ngn||0);});
 
   return{rows,range:r,
     unallocated:untagged.reduce((s,x)=>s+Number(x.amount_ngn||0),0),
