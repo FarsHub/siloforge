@@ -516,7 +516,7 @@ function renderFinance(){
   // and customers stay farm-level — crates pool before they are sold, so a
   // sale cannot honestly be pinned to one flock.
   const penMode=!!scopePen;
-  el.innerHTML=`<div class="topbar"><div><h1>${penMode?scopePen.name+' · Money':'Finance'}</h1><small>${penMode?'Costs · P&amp;L · farm sales below':'Expenses · Sales · Receivables · Egg Stock'}</small></div><span style="font-size:10px;font-weight:700;background:rgba(255,255,255,.18);padding:3px 7px;border-radius:8px;white-space:nowrap">v${APP_VERSION}</span></div>
+  el.innerHTML=`<div class="topbar"><div><h1>${penMode?scopePen.name+' · Money':'Finance'}</h1><small>${penMode?'Costs · P&amp;L · farm sales below':'Expenses · Sales · Receivables · Egg Stock'}</small></div></div>
     ${penMode?`<div class="pen-ctx-bar">
       <div class="pen-ctx-left"><div class="pen-ctx-dot"></div>
         <div><div class="pen-ctx-name">${scopePen.name}</div>
