@@ -210,20 +210,51 @@ function migrateLegacyGroup(normalized,overrides){
 // Receivables tab = sales.filter(credit) with positive balance. No separate store needed.
 let FIN_TAB='expenses';
 let _activePenId=null;
-// Expenses are the only ledger that can belong to a single pen, so the pen
-// scope bar is shown on that tab alone. Sales pool across pens by nature.
-let _finAllPens=false;
 // Set by the bulk tagger so the assignment can be taken back without hunting
 // through the list. Session-only — a reload clears it.
 let _bulkTagUndo=null, _bulkTagSalesUndo=null;
-// Egg Stock tab's pen filter: undefined until first shown (then it starts on the
-// pen you are inside), '' for all pens.
-let _stockPenId;
+// Pen filters for the Expenses, Sales and Egg Stock tabs: '' all pens, a pen
+// id, or PEN_NONE for records on no pen (lists only). Each starts on the pen you
+// are inside and resets when you enter a different one.
+const PEN_NONE='__none';
+let _finPenFilter={exp:'',sale:'',stock:''}, _finPenFilterFor;
+function syncFinPenFilter(){
+  const pens=((DB.getFarm()||{}).pens)||[];
+  if(_finPenFilterFor!==_activePenId){
+    const d=_activePenId||'';
+    _finPenFilter={exp:d,sale:d,stock:d}; _finPenFilterFor=_activePenId;
+  }
+  Object.keys(_finPenFilter).forEach(k=>{
+    const v=_finPenFilter[k];
+    if(v&&v!==PEN_NONE&&!pens.some(p=>p.id===v))_finPenFilter[k]='';
+  });
+}
+function penFilterMatch(rec,v){
+  if(!v)return true;
+  if(v===PEN_NONE)return !rec.pen_id||!penName(rec.pen_id);
+  return rec.pen_id===v;
+}
+// The dropdown itself. withNone adds "Not on a pen" for the record lists.
+function penFilterBar(key,withNone,summary){
+  const pens=((DB.getFarm()||{}).pens)||[];
+  if(pens.length<2)return'';
+  const v=_finPenFilter[key];
+  return `<div style="margin:12px 16px 0;display:flex;align-items:center;gap:10px">
+      <label for="pf_${key}" style="font-size:12px;font-weight:700;color:var(--gray)">Pen</label>
+      <select id="pf_${key}" style="flex:1" onchange="_finPenFilter['${key}']=this.value;renderFinance()">
+        <option value="" ${!v?'selected':''}>All pens</option>
+        ${pens.map(p=>`<option value="${p.id}" ${p.id===v?'selected':''}>${p.name}</option>`).join('')}
+        ${withNone?`<option value="${PEN_NONE}" ${v===PEN_NONE?'selected':''}>Not on a pen</option>`:''}
+      </select>
+    </div>${summary?`<div style="margin:6px 16px 0;font-size:12px;color:var(--gray)">${summary}</div>`:''}`;
+}
 function renderFinance(){
   const el=document.getElementById('v-finance');
   const allExpenses=DB.getExpenses().sort((a,b)=>b.date.localeCompare(a.date));
-  const penScoped=!!_activePenId&&!_finAllPens;
-  const expenses=penScoped?allExpenses.filter(e=>e.pen_id===_activePenId):allExpenses;
+  syncFinPenFilter();
+  const expFilter=_finPenFilter.exp;
+  const penScoped=!!expFilter&&expFilter!==PEN_NONE;
+  const expenses=allExpenses.filter(e=>penFilterMatch(e,expFilter));
   const scopePen=activePen();
   const sales=DB.getSales().sort((a,b)=>b.date.localeCompare(a.date));
   const today=DB.today(), thisMonth=today.slice(0,7);
@@ -243,9 +274,7 @@ function renderFinance(){
   if(FIN_TAB==='expenses'){
     const untagged=allExpenses.filter(e=>!e.pen_id&&!e.feed_stock_id).length;
     tabContent=`
-      ${scopePen?`<div class="fin-scope-bar">${penScoped?'Pen: <b style="margin-left:4px">'+scopePen.name+'</b>':'All pens'}
-        <button class="scope-toggle" onclick="_finAllPens=!_finAllPens;renderFinance()">${penScoped?'Show All':'Filter to Pen'}</button>
-      </div>`:''}
+      ${penFilterBar('exp',true,expFilter?`${expenses.length} expense${expenses.length===1?'':'s'} · <b style="color:var(--red)">${fmtMoney(Math.round(expenses.reduce((s,e)=>s+Number(e.amount_ngn||0),0)))}</b>${expenses.length>50?' · showing latest 50':''}`:'')}
       <div style="margin:12px 16px"><button class="btn btn-primary" onclick="openExpenseForm()">+ Add Expense</button></div>
       ${_bulkTagUndo?`<div style="margin:0 16px 8px;background:var(--amberBg);border-radius:8px;padding:10px 12px;display:flex;align-items:center;gap:10px">
         <span style="flex:1;font-size:12px;color:#7d4e00">✓ ${_bulkTagUndo.ids.length} expense${_bulkTagUndo.ids.length>1?'s':''} charged to <b>${penName(_bulkTagUndo.penId)||'a pen'}</b>.</span>
@@ -259,7 +288,7 @@ function renderFinance(){
         </div>
       </div>`:''}
       <div class="card" style="padding:0;overflow:hidden">
-        ${expenses.length===0?`<div class="empty" style="padding:24px"><p>${penScoped?'No expenses charged to this pen yet.':'No expenses logged yet.'}</p></div>`:
+        ${expenses.length===0?`<div class="empty" style="padding:24px"><p>${penScoped?'No expenses charged to this pen yet.':expFilter===PEN_NONE?'Every expense is on a pen.':'No expenses logged yet.'}</p></div>`:
           expenses.slice(0,50).map(e=>`<div class="list-item">
             <div><div style="font-weight:700;font-size:14px">${expCat(e.category)}${e.feed_stock_id?' <span class="badge badge-blue" style="vertical-align:middle">🌾 Feed store</span>':''}${e.pen_id&&penName(e.pen_id)?` <span class="badge badge-green" style="vertical-align:middle">${penName(e.pen_id)}</span>`:''}</div>
               <div style="font-size:12px;color:var(--gray)">${fmtDate(e.date)} · ${e.notes||'—'}</div></div>
@@ -278,7 +307,11 @@ function renderFinance(){
 
   } else if(FIN_TAB==='sales'){
     const untaggedEggs=multiPen()?bulkTagSaleTargets(null):[];
+    const saleFilter=_finPenFilter.sale;
+    const shownSales=sales.filter(s=>penFilterMatch(s,saleFilter));
+    const shownEggCrates=shownSales.filter(s=>s.product===EGG_PRODUCT).reduce((t,s)=>t+Number(s.quantity||0),0);
     tabContent=`
+      ${penFilterBar('sale',true,saleFilter?`${shownSales.length} sale${shownSales.length===1?'':'s'} · ${shownEggCrates.toLocaleString()} egg crates · <b style="color:var(--g2)">${fmtMoney(Math.round(shownSales.reduce((t,s)=>t+Number(s.total_amount_ngn||0),0)))}</b>${shownSales.length>50?' · showing latest 50':''}`:'')}
       <div style="margin:12px 16px"><button class="btn btn-primary" onclick="openSaleForm()">+ Record Sale</button></div>
       ${_bulkTagSalesUndo?`<div style="margin:0 16px 8px;background:var(--amberBg);border-radius:8px;padding:10px 12px;display:flex;align-items:center;gap:10px">
         <span style="flex:1;font-size:12px;color:#7d4e00">✓ ${_bulkTagSalesUndo.ids.length} egg sale${_bulkTagSalesUndo.ids.length>1?'s':''} credited to <b>${penName(_bulkTagSalesUndo.penId)||'a pen'}</b>.</span>
@@ -292,8 +325,8 @@ function renderFinance(){
         💡 Choose <b>Cash</b> if payment was collected on the spot, or <b>Credit</b> if the customer takes goods and pays later — credit sales automatically appear in Receivables.
       </div>
       <div class="card" style="padding:0;overflow:hidden">
-        ${sales.length===0?'<div class="empty" style="padding:24px"><p>No sales recorded yet.</p></div>':
-          sales.slice(0,50).map(s=>{
+        ${shownSales.length===0?`<div class="empty" style="padding:24px"><p>${saleFilter?'No sales for this filter.':'No sales recorded yet.'}</p></div>`:
+          shownSales.slice(0,50).map(s=>{
             const isCash=!s.payment_type||s.payment_type==='cash';
             const isCredit=s.payment_type==='credit';
             const bal=getSaleBalance(s);
@@ -333,15 +366,13 @@ function renderFinance(){
 
   } else if(FIN_TAB==='stock'){
     const stockPens=((DB.getFarm()||{}).pens)||[];
-    if(_stockPenId===undefined)_stockPenId=_activePenId||'';
-    if(_stockPenId&&!stockPens.some(p=>p.id===_stockPenId))_stockPenId='';
-    const sp=_stockPenId||null;
+    const sp=_finPenFilter.stock||null;
     const st=getEggStock(sp), ledger=getEggLedger(sp);
     const unassigned=sp?unassignedEggSaleCrates():0;
     const penPicker=stockPens.length>1?`
       <div style="margin:12px 16px 0;display:flex;align-items:center;gap:10px">
         <label for="stock_pen" style="font-size:12px;font-weight:700;color:var(--gray)">Pen</label>
-        <select id="stock_pen" style="flex:1" onchange="_stockPenId=this.value;renderFinance()">
+        <select id="stock_pen" style="flex:1" onchange="_finPenFilter.stock=this.value;renderFinance()">
           <option value="" ${!sp?'selected':''}>All pens</option>
           ${stockPens.map(p=>`<option value="${p.id}" ${p.id===sp?'selected':''}>${p.name}</option>`).join('')}
         </select>
