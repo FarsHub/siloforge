@@ -216,6 +216,9 @@ let _finAllPens=false;
 // Set by the bulk tagger so the assignment can be taken back without hunting
 // through the list. Session-only — a reload clears it.
 let _bulkTagUndo=null, _bulkTagSalesUndo=null;
+// Egg Stock tab's pen filter: undefined until first shown (then it starts on the
+// pen you are inside), '' for all pens.
+let _stockPenId;
 function renderFinance(){
   const el=document.getElementById('v-finance');
   const allExpenses=DB.getExpenses().sort((a,b)=>b.date.localeCompare(a.date));
@@ -329,17 +332,38 @@ function renderFinance(){
       </div>`;
 
   } else if(FIN_TAB==='stock'){
-    const st=getEggStock(), ledger=getEggLedger();
-    const stockColor=st.available===0?'var(--red)':st.available<EGGS_PER_CRATE?'var(--amber)':'var(--g2)';
-    const stockMainVal=st.available===0
+    const stockPens=((DB.getFarm()||{}).pens)||[];
+    if(_stockPenId===undefined)_stockPenId=_activePenId||'';
+    if(_stockPenId&&!stockPens.some(p=>p.id===_stockPenId))_stockPenId='';
+    const sp=_stockPenId||null;
+    const st=getEggStock(sp), ledger=getEggLedger(sp);
+    const unassigned=sp?unassignedEggSaleCrates():0;
+    const penPicker=stockPens.length>1?`
+      <div style="margin:12px 16px 0;display:flex;align-items:center;gap:10px">
+        <label for="stock_pen" style="font-size:12px;font-weight:700;color:var(--gray)">Pen</label>
+        <select id="stock_pen" style="flex:1" onchange="_stockPenId=this.value;renderFinance()">
+          <option value="" ${!sp?'selected':''}>All pens</option>
+          ${stockPens.map(p=>`<option value="${p.id}" ${p.id===sp?'selected':''}>${p.name}</option>`).join('')}
+        </select>
+      </div>`:'';
+    const shortNote=st.available<0?`
+      <div style="margin:8px 16px 0;background:#fdecea;border-radius:8px;padding:10px 12px;font-size:12px;color:var(--red)">
+        This pen has sold <b>${-st.crates} crate${-st.crates>1?'s':''}</b> more than it laid. Some of its sales most likely belong to another pen.</div>`:'';
+    const unassignedNote=unassigned>0?`
+      <div style="margin:8px 16px 0;background:#fff4e0;border-radius:8px;padding:10px 12px;font-size:12px;color:#7d4e00">
+        ${unassigned} crate${unassigned>1?'s':''} of egg sales are not on any pen and are not counted here.</div>`:'';
+    const stockColor=st.available<=0?'var(--red)':st.available<EGGS_PER_CRATE?'var(--amber)':'var(--g2)';
+    const stockMainVal=st.available<0
+      ?`<div style="font-size:36px;font-weight:800;color:var(--red);line-height:1">${st.crates} crate${st.crates<-1?'s':''}</div>`
+      :st.available===0
       ?`<div style="font-size:36px;font-weight:800;color:var(--red);line-height:1">0</div>`
       :st.crates===0
         ?`<div style="font-size:28px;font-weight:600;color:var(--amber);line-height:1">${st.loose} pcs</div>`
         :`<div style="font-size:36px;font-weight:800;color:${stockColor};line-height:1">${st.crates} crate${st.crates>1?'s':''}</div>${st.loose>0?`<div style="font-size:13px;color:var(--gray);margin-top:4px">${st.loose} pcs</div>`:''}`;
-    tabContent=`
+    tabContent=`${penPicker}${shortNote}${unassignedNote}
       <div style="margin:12px 16px 8px;background:var(--g5);border-radius:var(--radius);padding:16px;display:flex;justify-content:space-between;align-items:center">
         <div>
-          <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--g1);margin-bottom:6px">Currently Available</div>
+          <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--g1);margin-bottom:6px">${sp?'Available · '+(penName(sp)||'pen'):'Currently Available'}</div>
           ${stockMainVal}
         </div>
         <div style="text-align:right;font-size:12px;color:var(--g1);line-height:2">
@@ -352,7 +376,10 @@ function renderFinance(){
       <div class="card" style="padding:0;overflow:hidden">
         ${ledger.length===0?'<div class="empty" style="padding:24px"><p>No egg data yet.</p></div>':
           ledger.map(r=>{const bCrates=Math.floor(r.balance/EGGS_PER_CRATE),bPcs=r.balance%EGGS_PER_CRATE;
-          const balHtml=bCrates>0
+          const short=Math.ceil(-r.balance/EGGS_PER_CRATE);
+          const balHtml=r.balance<0
+            ?`<span style="font-weight:800;font-size:15px;color:var(--red)">−${short} crate${short>1?'s':''}</span>`
+            :bCrates>0
             ?`<span style="font-weight:800;font-size:15px;color:var(--g2)">${bCrates} crate${bCrates>1?'s':''}</span>${bPcs>0?`<span style="font-size:11px;color:var(--gray);margin-left:4px">${bPcs} pcs</span>`:''}`
             :`<span style="font-weight:600;font-size:14px;color:var(--amber)">${bPcs} pcs</span>`;
           return`<div class="list-item" style="flex-direction:column;align-items:stretch;gap:4px">

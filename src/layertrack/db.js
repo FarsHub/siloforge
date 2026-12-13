@@ -72,30 +72,48 @@ const DB = {
 // ═══════════════════════════════════════════════
 // EGG STOCK
 // ═══════════════════════════════════════════════
-function getEggStock(){
+// With a penId, stock is that pen's alone: its own collections less the crates
+// sold from it. That figure is NOT clamped at zero — a pen that has sold more
+// than it laid shows negative, which is exactly how a sale tagged to the wrong
+// pen shows up. Without a penId it is the whole farm, as before.
+function eggStockCols(penId){
   const farm=DB.getFarm();
   const validPenIds=new Set((farm?.pens||[]).map(p=>p.id));
+  return DB.getCols().filter(c=>validPenIds.has(c.penId)&&(!penId||c.penId===penId));
+}
+function eggStockSales(penId){
+  return DB.getSales().filter(s=>s.product==='Eggs — Crates'&&(!penId||s.pen_id===penId));
+}
+// Egg sales on no current pen. Per-pen stock cannot place them, so the pen view
+// reports them rather than quietly guessing.
+function unassignedEggSaleCrates(){
+  const penIds=new Set(((DB.getFarm()||{}).pens||[]).map(p=>p.id));
+  return DB.getSales().filter(s=>s.product==='Eggs — Crates'&&!penIds.has(s.pen_id))
+    .reduce((sum,s)=>sum+(s.quantity||0),0);
+}
+function getEggStock(penId){
   let collected=0,broken=0;
-  DB.getCols().filter(c=>validPenIds.has(c.penId)).forEach(col=>{
+  eggStockCols(penId).forEach(col=>{
     (col.entries||[]).forEach(e=>{collected+=(e.eggs||0);broken+=(e.broken||0);});
   });
-  const eggsSold=DB.getSales().filter(s=>s.product==='Eggs — Crates')
+  const eggsSold=eggStockSales(penId)
     .reduce((sum,s)=>sum+(s.quantity||0)*EGGS_PER_CRATE,0);
-  const available=Math.max(0,collected-broken-eggsSold);
-  const availableInt=Math.round(available);
+  const raw=Math.round(collected-broken-eggsSold);
+  const available=penId?raw:Math.max(0,raw);
+  // Only full crates are stock. Short of zero, any part-crate oversold counts
+  // as a whole crate short.
+  const crates=available>=0?Math.floor(available/EGGS_PER_CRATE):-Math.ceil(-available/EGGS_PER_CRATE);
   return{collected,broken,eggsSold,available,
-    crates:Math.floor(availableInt/EGGS_PER_CRATE),loose:availableInt%EGGS_PER_CRATE};
+    crates,loose:available>=0?available%EGGS_PER_CRATE:0};
 }
-function getEggLedger(){
-  const farm=DB.getFarm();
-  const validPenIds=new Set((farm?.pens||[]).map(p=>p.id));
+function getEggLedger(penId){
   const colByDate={};
-  DB.getCols().filter(c=>validPenIds.has(c.penId)).forEach(col=>{
+  eggStockCols(penId).forEach(col=>{
     if(!colByDate[col.date])colByDate[col.date]={collected:0,broken:0};
     (col.entries||[]).forEach(e=>{colByDate[col.date].collected+=(e.eggs||0);colByDate[col.date].broken+=(e.broken||0);});
   });
   const saleByDate={};
-  DB.getSales().filter(s=>s.product==='Eggs — Crates').forEach(s=>{
+  eggStockSales(penId).forEach(s=>{
     if(!saleByDate[s.date])saleByDate[s.date]={crates:0,eggs:0};
     saleByDate[s.date].crates+=(s.quantity||0);
     saleByDate[s.date].eggs+=(s.quantity||0)*EGGS_PER_CRATE;
@@ -106,7 +124,7 @@ function getEggLedger(){
     const c=colByDate[date]||{collected:0,broken:0};
     const s=saleByDate[date]||{crates:0,eggs:0};
     running+=c.collected-c.broken-s.eggs;
-    return{date,collected:c.collected,broken:c.broken,soldCrates:s.crates,soldEggs:s.eggs,balance:Math.max(0,running)};
+    return{date,collected:c.collected,broken:c.broken,soldCrates:s.crates,soldEggs:s.eggs,balance:penId?running:Math.max(0,running)};
   });
   return ledger.reverse();
 }
