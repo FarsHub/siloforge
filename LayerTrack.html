@@ -710,7 +710,7 @@ function initApp(){
 // ═══════════════════════════════════════════════
 // CONSTANTS
 // ═══════════════════════════════════════════════
-const APP_VERSION='2026.12.13-b39';  // bump on each deploy; shown on login screen + console
+const APP_VERSION='2026.12.13-b40';  // bump on each deploy; shown on login screen + console
 const ROUNDS = [
   {id:1,label:'1st Pick',sub:'Morning',  cls:'round-1'},
   {id:2,label:'2nd Pick',sub:'Afternoon',cls:'round-2'},
@@ -4492,7 +4492,7 @@ function openSaleForm(editId){
   openModal(`<div class="modal-ttl">${rec?'Edit':'Record'} Sale <button class="modal-x" onclick="closeModal()">×</button></div>
     <div class="field"><label>Date of Sale</label><input type="date" id="sf_date" value="${rec?rec.date:today}" max="${today}"></div>
     <div class="field"><label>Product</label>
-      <select id="sf_prod" onchange="updateCreditCheckPanel('${editId||''}')">${PRODUCT_TYPES.map(p=>`<option value="${p}" ${rec?.product===p?'selected':''} >${p}</option>`).join('')}</select></div>
+      <select id="sf_prod" onchange="updateCreditCheckPanel('${editId||''}');updatePenStockPanel()">${PRODUCT_TYPES.map(p=>`<option value="${p}" ${rec?.product===p?'selected':''} >${p}</option>`).join('')}</select></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div class="field"><label>Quantity</label><input type="number" id="sf_qty" value="${rec?.quantity||''}" min="1" placeholder="e.g. 10" oninput="calcSaleTotal()"></div>
       <div class="field"><label>Unit Price (₦)</label><input type="number" id="sf_price" value="${rec?.unit_price_ngn||''}" min="0" step="100" placeholder="e.g. 3500" oninput="calcSaleTotal()"></div>
@@ -4503,11 +4503,12 @@ function openSaleForm(editId){
       if(pens.length===0)return'';
       const sel=rec?.pen_id||(pens.length===1?pens[0].id:'');
       return `<div class="field"><label>From pen</label>
-        <select id="sf_pen">
+        <select id="sf_pen" onchange="updatePenStockPanel()">
           <option value="">— not pen-specific —</option>
           ${pens.map(p=>`<option value="${p.id}" ${sel===p.id?'selected':''}>${p.name}</option>`).join('')}
         </select>
-        <div style="font-size:11px;color:var(--gray);margin-top:5px">The sale counts as revenue for the pen chosen. Egg sales left "not pen-specific" are split across pens by eggs laid.</div></div>`;})()}
+        <div style="font-size:11px;color:var(--gray);margin-top:5px">The sale counts as revenue for the pen chosen. Egg sales left "not pen-specific" are split across pens by eggs laid.</div>
+        <div id="sf_pen_stock"></div></div>`;})()}
     <div class="field"><label>Payment</label>
       <select id="sf_pay" onchange="toggleSalePayFields()">
         <option value="cash" ${!isCredit?'selected':''}>Cash — full payment now</option>
@@ -4551,6 +4552,58 @@ function openSaleForm(editId){
   onCustomerNameChange();
   updateSaleBalanceHint();
   updateCreditCheckPanel(editId||'');
+  updatePenStockPanel();
+}
+// ── Pen stock gate ──────────────────────────────────────────
+// An egg sale may not take more full crates than its pen holds. Editing is
+// judged by what the edit adds: a sale already on this pen gives its own crates
+// back first, and an edit that takes no more than before always saves, so a pen
+// already short (old mis-tagging) does not lock its existing sales.
+function penStockCheck(editId,product,penId,qty){
+  const pens=((DB.getFarm()||{}).pens)||[];
+  if(product!==EGG_PRODUCT||pens.length===0)return{ok:true};
+  const ex=editId?DB.getSales().find(s=>s.id===editId):null;
+  const exEgg=ex&&ex.product===EGG_PRODUCT;
+  if(!penId){
+    // More than one pen: a new egg sale must say which pen it came from.
+    // An old sale saved with no pen may stay that way.
+    if(pens.length>1&&!(exEgg&&!pens.some(p=>p.id===ex.pen_id)))return{ok:false,needPen:true};
+    return{ok:true};
+  }
+  const giveBack=exEgg&&ex.pen_id===penId?Number(ex.quantity||0):0;
+  const available=getEggStock(penId).crates+giveBack;
+  const others=pens.filter(p=>p.id!==penId)
+    .map(p=>({id:p.id,name:p.name,crates:Math.max(0,getEggStock(p.id).crates+(exEgg&&ex.pen_id===p.id?Number(ex.quantity||0):0))}))
+    .filter(o=>o.crates>0).sort((a,b)=>b.crates-a.crates);
+  const ok=qty<=available||qty<=giveBack;
+  return{ok,available:Math.max(0,available),short:Math.max(0,qty-Math.max(0,available)),others,penName:penName(penId)||'this pen'};
+}
+function penStockMessage(c){
+  if(c.needPen)return'Pick the pen these eggs came from.';
+  const fill=c.others.length
+    ?' Fill the other '+c.short+' from '+c.others.map(o=>o.name+' ('+o.crates+' available)').join(', ')+'.'
+    :' No other pen has crates in stock.';
+  return(c.available>0?'Only '+c.available+' full crate'+(c.available>1?'s':'')+' left in '+c.penName+'. Sell '+c.available+' from here.':c.penName+' has no full crates left.')+fill;
+}
+function updatePenStockPanel(){
+  const el=document.getElementById('sf_pen_stock'); if(!el)return;
+  const product=document.getElementById('sf_prod')?.value;
+  const penId=document.getElementById('sf_pen')?.value||'';
+  const qty=parseInt(document.getElementById('sf_qty')?.value,10)||0;
+  if(product!==EGG_PRODUCT){el.innerHTML='';return;}
+  const c=penStockCheck(window._sf_editId||'',product,penId,qty);
+  if(!penId){
+    el.innerHTML=c.needPen?`<div style="margin-top:6px;font-size:12px;color:var(--amber);font-weight:700">${penStockMessage(c)}</div>`:'';
+    return;
+  }
+  if(c.ok){
+    el.innerHTML=`<div style="margin-top:6px;font-size:12px;color:var(--g3)">${c.penName}: <b>${c.available}</b> full crate${c.available===1?'':'s'} in stock.</div>`;
+    return;
+  }
+  el.innerHTML=`<div style="margin-top:6px;padding:8px 10px;background:#fde8ea;border-radius:8px;font-size:12px;color:var(--red)">
+    <b>${penStockMessage(c)}</b>
+    ${c.available>0?`<div style="margin-top:6px"><button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('sf_qty').value=${c.available};calcSaleTotal()">Set to ${c.available} crate${c.available>1?'s':''}</button></div>`:''}
+    <div style="margin-top:4px;color:var(--gray)">Record the rest as a second sale from the other pen.</div></div>`;
 }
 function onCustomerNameChange(){
   const inputEl=document.getElementById('sf_cust');
@@ -4628,6 +4681,7 @@ function calcSaleTotal(){
   const p=parseFloat(document.getElementById('sf_price')?.value)||0;
   const t=document.getElementById('sf_total'); if(t)t.value=(q*p).toFixed(0);
   updateSaleBalanceHint();
+  updatePenStockPanel();
   updateCreditCheckPanel(window._sf_editId||'');
 }
 function updateSaleBalanceHint(){
@@ -4742,6 +4796,8 @@ function saveSale(editId){
   }
   const saleDate=document.getElementById('sf_date').value;
   const product=document.getElementById('sf_prod').value;
+  const stockCheck=penStockCheck(editId,product,document.getElementById('sf_pen')?.value||'',qty);
+  if(!stockCheck.ok){toast(penStockMessage(stockCheck));updatePenStockPanel();return;}
   // Portfolio gate (only credit sales of egg crates draw on the envelope)
   let overrideReason='';
   let gateBreached=false;
